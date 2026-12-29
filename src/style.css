@@ -542,10 +542,77 @@ header p {
     bottom: 100px;
   }
 }
+/* 터치 화면에서만 보이는 것: 손가락 조작 안내와 점프 버튼 */
+#helpT,
+#jump {
+  display: none;
+}
 @media (pointer: coarse) {
   #help {
     display: none;
   }
+  #helpT {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 76px;
+    text-align: center;
+    font-size: 14.5px;
+    line-height: 1.7;
+    transition: opacity 1s;
+  }
+  #helpT.gone {
+    opacity: 0;
+  }
+  #jump {
+    display: block;
+    position: absolute;
+    right: 22px;
+    bottom: 34px;
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background: #0b0c0a66;
+    border: 2px solid #fff5;
+    font-size: 15px;
+    font-weight: 600;
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+/* 휴대폰을 가로로 눕히면 시대 이름과 겹치지 않게 안내를 맨 위로 올립니다 */
+@media (pointer: coarse) and (max-height: 500px) {
+  #helpT {
+    top: 14px;
+  }
+}
+/* 불러오지 못했을 때 홈 화면에 뜨는 안내 */
+#oops {
+  position: fixed;
+  left: 50%;
+  bottom: 110px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 88vw;
+  padding: 14px 20px;
+  border-radius: 14px;
+  background: #0b0c0ae0;
+  font-size: 15px;
+  line-height: 1.6;
+  text-align: center;
+  word-break: keep-all;
+  opacity: 0;
+  visibility: hidden;
+  transition: 0.25s;
+  pointer-events: none; /* 안내문 뒤의 카드를 바로 누를 수 있게 */
+  z-index: 40;
+}
+#oops.show {
+  opacity: 1;
+  visibility: visible;
 }
 @media (max-width: 700px) {
   #time > span,

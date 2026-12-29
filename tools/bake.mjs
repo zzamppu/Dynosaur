@@ -12,7 +12,9 @@
 //   5. write         파일로 저장합니다
 // ============================================================
 import fs from 'fs';
+import { gzipSync } from 'zlib';
 import { SPECIES, buildRig } from '../src/species.mjs';
+import { pack } from '../src/pack.mjs';
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x),
   mix = (a, b, t) => a + (b - a) * t,
   ss = (a, b, x) => {
@@ -1574,66 +1576,40 @@ function extras(sp, rig, sdf, G, lod) {
   }
 }
 
-// 5단계: 숫자를 작은 형식으로 압축해 파일 하나로 저장합니다. 읽는 쪽은 dino.js의 loadSpecies입니다.
-function write(name, lods, meta) {
-  const chunks = [];
-  let off = 0;
-  const hdr = { ...meta, lods: [] };
-  const put = (a) => {
-    const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength),
-      pad = (4 - (b.length % 4)) % 4;
-    chunks.push(b, Buffer.alloc(pad));
-    const o = off;
-    off += b.length + pad;
-    return o;
-  };
-  for (const G of lods) {
+// 5단계: 모델을 접고 gzip으로 압축해 파일 하나로 저장합니다. 접는 방법은 src/pack.mjs에 있습니다.
+function write(name, lods) {
+  const packed = lods.map((G) => {
     const n = G.P.length,
+      // 점마다 k개씩 있는 값을 한 줄로 폅니다. s = -1~1 값을 정수로 바꿀 때 곱하는 수
       f = (A, k, T, s = 1) => {
         const o = new T(n * k);
         for (let i = 0; i < n; i++)
           for (let j = 0; j < k; j++) o[i * k + j] = s == 1 ? A[i][j] : Math.round(clamp(A[i][j], -1, 1) * s);
         return o;
       };
-    hdr.lods.push({
-      n,
-      ni: G.I.length,
-      p: put(f(G.P, 3, Float32Array)),
-      nr: put(
-        f(
-          G.N.map((x) => [...x, 0]),
-          4,
-          Int8Array,
-          127,
-        ),
+    return {
+      p: f(G.P, 3, Float32Array),
+      nr: f(
+        G.N.map((x) => [...x, 0]),
+        4,
+        Int8Array,
+        127,
       ),
-      c: put(
-        f(
-          G.C.map((c) => c.map((v, i) => v)),
-          4,
-          Uint8Array,
-          255,
-        ),
+      c: f(G.C, 4, Uint8Array, 255),
+      a: f(
+        G.A.map((a, i) => [...a, ...G.U[i]]),
+        4,
+        Int8Array,
+        127,
       ),
-      a: put(
-        f(
-          G.A.map((a, i) => [...a, ...G.U[i]]),
-          4,
-          Int8Array,
-          127,
-        ),
-      ),
-      si: put(f(G.SI, 4, Uint8Array)),
-      sw: put(f(G.SW, 4, Uint8Array, 255)),
-      i: put(new Uint32Array(G.I)),
-    });
-  }
-  const j = Buffer.from(JSON.stringify(hdr));
-  const jp = Buffer.concat([j, Buffer.alloc((4 - (j.length % 4)) % 4, 32)]),
-    l = Buffer.alloc(4);
-  l.writeUInt32LE(jp.length);
-  fs.writeFileSync(`public/dinos/${name}.bin`, Buffer.concat([l, jp, ...chunks]));
-  return off;
+      si: f(G.SI, 4, Uint8Array),
+      sw: f(G.SW, 4, Uint8Array, 255),
+      i: new Uint32Array(G.I),
+    };
+  });
+  const out = gzipSync(pack(name, packed), { level: 9 });
+  fs.writeFileSync(`public/dinos/${name}.bin`, out);
+  return out.length;
 }
 
 // 여기서 실제로 실행됩니다. 이름을 주면 그 공룡만 만듭니다.
@@ -1652,7 +1628,7 @@ for (const [name, sp] of Object.entries(SPECIES)) {
     extras(sp, rig, sdf, G, q > 1);
     lods.push(G);
   }
-  const b = write(name, lods, { name });
+  const b = write(name, lods);
   console.log(
     name,
     lods.map((l) => `${l.P.length}v ${l.I.length / 3}t`).join(' | '),

@@ -36,8 +36,22 @@ const $ = (s) => document.querySelector(s),
 // ── 1. 화면 준비 ──
 // WebGLRenderer가 GPU로 3D 장면을 canvas에 그립니다.
 // 색 보정(톤매핑)은 post.js에서 직접 하므로 여기서는 끕니다.
-const canvas = $('#gl'),
-  r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const canvas = $('#gl');
+// 화면 아래에 안내문을 띄웁니다. 빈 글자를 주면 숨깁니다.
+const oops = (msg) => {
+  if (msg) $('#oops').textContent = msg;
+  $('#oops').classList.toggle('show', !!msg);
+};
+// 3D(WebGL)를 쓸 수 없는 기기에서는 빈 화면 대신 이유를 알려 줍니다.
+const makeRenderer = () => {
+  try {
+    return new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  } catch (e) {
+    oops('이 브라우저에서는 3D 화면을 열 수 없어요. 최신 Chrome, Safari, Edge에서 다시 열어 주세요.');
+    throw e;
+  }
+};
+const r = makeRenderer();
 r.outputColorSpace = THREE.LinearSRGBColorSpace;
 r.toneMapping = THREE.NoToneMapping;
 r.shadowMap.enabled = true;
@@ -47,7 +61,8 @@ r.info.autoReset = false;
 const cam = new THREE.PerspectiveCamera(68, 1, 0.08, 3200),
   post = new Post(r),
   snd = new Sound();
-const touch = matchMedia('(pointer:coarse)').matches;
+const touch = matchMedia('(pointer:coarse)').matches,
+  SHADOW = touch ? 2048 : 4096;
 // q = 화질 배율(1이면 최고). auto가 켜져 있으면 adapt()가 자동으로 조절합니다.
 let q = touch ? 0.8 : 1,
   auto = true;
@@ -108,9 +123,10 @@ class World {
     S.environmentIntensity = e.env;
     S.add(this.sky);
     // 태양빛과 그림자. 그림자는 카메라 앞쪽 144m x 144m 범위에만 4096픽셀로 선명하게 만듭니다.
+    // 휴대폰은 메모리가 적어서 2048픽셀로 줄입니다.
     const L = (this.sun = new THREE.DirectionalLight(new THREE.Color(...e.sun.col), e.sun.int));
     L.castShadow = true;
-    L.shadow.mapSize.set(4096, 4096);
+    L.shadow.mapSize.set(SHADOW, SHADOW);
     Object.assign(L.shadow.camera, { left: -72, right: 72, top: 72, bottom: -72, near: 1, far: 420 });
     L.shadow.bias = -0.0004;
     L.shadow.normalBias = 0.06;
@@ -373,7 +389,7 @@ class World {
     cam.getWorldDirection(f);
     f.y = 0;
     f.normalize();
-    const s = (144 / 4096) * 8,
+    const s = (144 / SHADOW) * 8,
       L = this.sun,
       x = Math.round((c.x + f.x * 42) / s) * s,
       z = Math.round((c.z + f.z * 42) / s) * s,
@@ -526,6 +542,7 @@ function pause(p) {
   if (!game.on || game.leaving) return;
   game.paused = p;
   $('#pause').classList.toggle('show', p);
+  snd.hush(p);
   if (p) {
     document.exitPointerLock?.();
   } else lock();
@@ -534,6 +551,16 @@ $('#resume').onclick = () => pause(false);
 $('#vol').oninput = (e) => snd.setVol(+e.target.value);
 $('#sens').oninput = (e) => (game.sens = +e.target.value);
 $('#menuBtn').onclick = () => pause(true);
+// 다른 탭이나 앱으로 가면 게임을 멈춥니다. 홈 화면에서는 소리만 멈췄다가 돌아오면 다시 냅니다.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) game.paused || snd.hush(false);
+  else if (game.on && !game.busy) pause(true);
+  else snd.hush(true);
+});
+// 점프 버튼(터치 화면): 누르는 동안 Space를 누른 것과 같습니다.
+$('#jump').addEventListener('pointerdown', () => (game.keys.Space = 1));
+for (const n of ['pointerup', 'pointercancel', 'pointerleave'])
+  $('#jump').addEventListener(n, () => (game.keys.Space = 0));
 
 // 플레이어 한 걸음: 입력 → 속도 → 충돌 → 높이 → 카메라 순서로 계산합니다.
 function playerStep(dt) {
@@ -761,17 +788,20 @@ function count() {
 // ── 전환 ──
 // 한 번 만든 세계는 worlds에 보관해 다시 쓰고, get.lock으로 한 번에 하나씩만 만듭니다.
 const worlds = {};
-const get = (e) =>
-  (worlds[e.id] ??= (async () => {
-    await (get.lock || 0);
-    let u;
-    get.lock = new Promise((r) => (u = r));
-    try {
-      return await new World(e).build();
-    } finally {
-      u();
-    }
-  })());
+const get = (e) => {
+  if (!worlds[e.id]) {
+    const before = get.lock,
+      w = (worlds[e.id] = (async () => {
+        await before;
+        return new World(e).build();
+      })());
+    // 실패하면 보관함에서 지워, 다음에 누를 때 처음부터 다시 만들게 합니다.
+    get.lock = w.catch(() => {
+      delete worlds[e.id];
+    });
+  }
+  return worlds[e.id];
+};
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 // ms 동안 매 프레임 f(진행률 0~1)를 부르는 작은 애니메이션 도구
 const anim = (ms, f) =>
@@ -790,6 +820,7 @@ const anim = (ms, f) =>
 async function enter(i, card) {
   if (game.busy) return;
   game.busy = true;
+  oops('');
   const e = ERAS[i];
   snd.start();
   lock();
@@ -801,6 +832,7 @@ async function enter(i, card) {
   document.body.classList.add('entering');
   // 여기서는 준비를 시작만 하고 기다리지 않습니다. 기다리는 곳은 아래의 await w 입니다.
   const w = get(e);
+  w.catch(() => {}); // 실패는 아래의 await w 에서 처리합니다
   const loadT = setTimeout(() => $('#load').classList.add('show'), 900);
   await anim(720, (t) => {
     const k = ease(t),
@@ -808,9 +840,18 @@ async function enter(i, card) {
       y = rc.top * (1 - k);
     im.style.cssText += `;left:${x}px;top:${y}px;width:${lerp(rc.width, innerWidth, k)}px;height:${lerp(rc.height, innerHeight, k)}px;border-radius:${26 * (1 - k)}px;opacity:1`;
   });
-  const W = await w;
+  const W = await w.catch((err) => console.error(err));
   clearTimeout(loadT);
   $('#load').classList.remove('show');
+  // 인터넷이 끊기는 등으로 세계를 만들지 못했으면, 카드 화면으로 되돌리고 알려 줍니다.
+  if (!W) {
+    document.exitPointerLock?.();
+    im.classList.remove('show');
+    document.body.classList.remove('entering');
+    game.busy = false;
+    oops('시대를 불러오지 못했어요. 인터넷 연결을 확인하고 카드를 다시 눌러 주세요.');
+    return;
+  }
   W.reset();
   game.world = W;
   Object.assign(W.player, { x: 0, z: 9, speed: 0 });
@@ -851,8 +892,9 @@ async function enter(i, card) {
   $('#hud').classList.add('show');
   $('#title').classList.add('show');
   setTimeout(() => $('#title').classList.remove('show'), 4200);
-  setTimeout(() => $('#help').classList.add('gone'), 12000);
-  $('#help').classList.remove('gone');
+  const helps = document.querySelectorAll('#help, #helpT');
+  setTimeout(() => helps.forEach((h) => h.classList.add('gone')), 12000);
+  helps.forEach((h) => h.classList.remove('gone'));
   game.busy = false;
 }
 // 포탈 통과 → 화면이 빨려 들어가듯 휘고, 번쩍인 뒤 홈으로 돌아갑니다.
@@ -926,7 +968,7 @@ function go(i) {
   $('#prev').disabled = i == 0;
   $('#next').disabled = i == 2;
   clearTimeout(go.t);
-  if (!Q.has('nopre')) go.t = setTimeout(() => get(ERAS[cur]), 650);
+  if (!Q.has('nopre')) go.t = setTimeout(() => get(ERAS[cur]).catch(() => {}), 650);
 }
 let moved = 0,
   vel = 0,

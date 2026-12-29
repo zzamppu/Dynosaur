@@ -46,6 +46,11 @@ export class Sound {
     rg.gain.value = 0.55;
     this.rev.connect(rg).connect(this.world);
   }
+  // 일시정지하거나 다른 탭으로 가면 소리를 멈추고, 돌아오면 이어서 냅니다.
+  hush(on) {
+    if (!this.ac) return;
+    (on ? this.ac.suspend() : this.ac.resume()).catch(() => {});
+  }
   setVol(v) {
     this.vol = v;
     if (this.out) this.out.gain.setTargetAtTime(v, this.ac.currentTime, 0.05);

@@ -8,6 +8,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { SPECIES, buildRig } from './species.mjs';
+import { unpack } from './pack.mjs';
 const V = THREE.Vector3,
   Q = THREE.Quaternion,
   M4 = THREE.Matrix4;
@@ -199,34 +200,35 @@ function eyeMaterial(sp) {
 }
 
 const cache = {};
-// tools/bake.mjs가 만들어 둔 모델 파일(.bin)을 읽습니다.
-// 파일 구조: [머리말 길이][머리말 JSON][정점 위치, 색, 뼈 정보…]
+// tools/bake.mjs가 만들어 둔 모델 파일(.bin)을 읽습니다. 접힌 파일을 펴는 방법은 pack.mjs에 있습니다.
 export function loadSpecies(name) {
-  return (cache[name] ??= (async () => {
-    const sp = SPECIES[name],
-      buf = await (await fetch(`./dinos/${name}.bin`)).arrayBuffer();
-    const n = new Uint32Array(buf, 0, 1)[0],
-      hd = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))),
-      o = 4 + n;
-    const R = Math.max(sp.H * 2, -sp.spine[0][0], sp.spine.at(-1)[1]) * 1.35;
-    // LOD: 가까이 볼 정밀 모델과 멀리서 볼 간단한 모델, 두 벌이 들어 있습니다.
-    const geos = hd.lods.map((l) => {
-      const g = new THREE.BufferGeometry(),
-        A = (k, T, off, s, nm) =>
-          g.setAttribute(k, new THREE.BufferAttribute(new T(buf, o + off, l.n * s), s, nm));
-      A('position', Float32Array, l.p, 3);
-      A('normal', Int8Array, l.nr, 4, true);
-      A('aCol', Uint8Array, l.c, 4, true);
-      A('aAux', Int8Array, l.a, 4, true);
-      A('skinIndex', Uint8Array, l.si, 4);
-      A('skinWeight', Uint8Array, l.sw, 4, true);
-      g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, o + l.i, l.ni), 1));
-      g.boundingSphere = new THREE.Sphere(new V(0, sp.H, 0), R);
-      g.boundingBox = new THREE.Box3(new V(-R, -R, -R), new V(R, R, R));
-      return g;
-    });
-    return { name, sp, geos, rig: buildRig(sp), mat: skinMaterial(sp), R };
-  })());
+  cache[name] ??= readSpecies(name);
+  // 내려받기에 실패했다면 기억에서 지워, 다음에 다시 시도할 수 있게 합니다.
+  cache[name].catch(() => delete cache[name]);
+  return cache[name];
+}
+async function readSpecies(name) {
+  const sp = SPECIES[name],
+    res = await fetch(`./dinos/${name}.bin`);
+  if (!res.ok) throw new Error(`${name} 모델을 받지 못했습니다 (${res.status})`);
+  const buf = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const R = Math.max(sp.H * 2, -sp.spine[0][0], sp.spine.at(-1)[1]) * 1.35;
+  // LOD: 가까이 볼 정밀 모델과 멀리서 볼 간단한 모델, 두 벌이 들어 있습니다.
+  const geos = unpack(buf).map((l) => {
+    const g = new THREE.BufferGeometry(),
+      A = (k, a, s, nm) => g.setAttribute(k, new THREE.BufferAttribute(a, s, nm));
+    A('position', l.p, 3);
+    A('normal', l.nr, 4, true);
+    A('aCol', l.c, 4, true);
+    A('aAux', l.a, 4, true);
+    A('skinIndex', l.si, 4);
+    A('skinWeight', l.sw, 4, true);
+    g.setIndex(new THREE.BufferAttribute(l.i, 1));
+    g.boundingSphere = new THREE.Sphere(new V(0, sp.H, 0), R);
+    g.boundingBox = new THREE.Box3(new V(-R, -R, -R), new V(R, R, R));
+    return g;
+  });
+  return { name, sp, geos, rig: buildRig(sp), mat: skinMaterial(sp), R };
 }
 
 // ───────── 절차적 애니메이션: 척추 FK + 다리 IK + 월드 고정 발디딤 ─────────
