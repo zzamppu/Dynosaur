@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>공룡 시대</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦖</text></svg>"
+    />
+    <!-- 메신저나 SNS에 링크를 붙였을 때 보이는 제목, 설명, 그림. 그림은 전체 주소로 적어야 합니다 -->
+    <meta name="description" content="시대 카드를 골라 3D 세계로 들어가 살아 움직이는 공룡을 만나 보세요." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="공룡 시대" />
+    <meta property="og:description" content="시대 카드를 골라 3D 세계로 들어가 살아 움직이는 공룡을 만나 보세요." />
+    <meta property="og:url" content="https://zzamppu.github.io/Dynosaur/" />
+    <meta property="og:image" content="https://zzamppu.github.io/Dynosaur/cards/cretaceous.jpg" />
+    <meta
+      name="claude:search"
+      content="트라이아스기, 쥐라기, 백악기 카드를 넘겨 고르고 클릭하면 3D 세계로 들어가는 1인칭 공룡 탐험 게임. 살아 움직이는 공룡을 관찰하고, 숨은 포탈을 찾아 홈으로 돌아온다. First-person dinosaur exploration game, realistic 3D, WebGL."
+    />
+    <script type="module" crossorigin src="./assets/index-DqBs3Zba.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CWa1lMX0.css">
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+    <main id="home">
+      <div id="bg"></div>
+      <div id="veil"></div>
+      <header>
+        <h1>공룡 시대</h1>
+        <p>카드를 넘겨 시대를 고르고, 눌러서 들어가세요.</p>
+      </header>
+      <div id="deck"></div>
+      <button id="prev" class="nav" aria-label="이전 시대">‹</button
+      ><button id="next" class="nav" aria-label="다음 시대">›</button>
+      <nav id="time">
+        <span>2억 5200만 년 전</span>
+        <div id="line"></div>
+        <span>6600만 년 전</span>
+      </nav>
+    </main>
+    <div id="oops" role="alert"></div>
+    <div id="zoom"></div>
+    <div id="load"><i></i>시대를 불러오는 중</div>
+    <section id="hud">
+      <div id="dot"></div>
+      <div id="tag"></div>
+      <div id="cnt"></div>
+      <button id="menuBtn" aria-label="일시정지">Ⅱ</button>
+      <div id="sigw">
+        <div id="sig">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span
+          ><span></span><span></span>
+        </div>
+        <small id="sigT"></small>
+      </div>
+      <div id="help">
+        <b>W A S D</b> 이동 <b>마우스</b> 둘러보기 <b>Shift</b> 달리기 <b>Space</b> 점프 <b>Esc</b> 일시정지
+      </div>
+      <div id="helpT">
+        <b>왼쪽</b>을 끌어 이동, 끝까지 밀면 달리기<br /><b>오른쪽</b>을 끌어 둘러보기
+      </div>
+      <button id="jump" aria-label="점프">점프</button>
+    </section>
+    <div id="title"></div>
+    <div id="joy"><i></i></div>
+    <div id="pause">
+      <div>
+        <h3>일시정지</h3>
+        <p>
+          홈으로 돌아가려면 이 시대 어딘가에 있는 포탈을 찾아 들어가세요. 화면 아래 신호가 강해지는 쪽입니다.
+        </p>
+        <label>소리<input id="vol" type="range" min="0" max="1" step=".01" value=".8" /></label
+        ><label>시점 감도<input id="sens" type="range" min=".3" max="2.5" step=".05" value="1" /></label
+        ><button id="resume">계속하기</button>
+      </div>
+    </div>
+    <div id="flash"></div>
+  </body>
+</html>
